@@ -1,0 +1,36 @@
+{
+  "name": "whatsapp-appointment-agent",
+  "version": "0.1.0",
+  "description": "Bilingual (ES/EN) WhatsApp assistant for clinics, salons and offices: answers questions, checks real availability and books, reschedules or cancels appointments in your calendar. Runs on Claude or on a local model (Ollama). WhatsApp Cloud API + Google Calendar.",
+  "type": "module",
+  "main": "./dist/agent.js",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "lint": "tsc -p tsconfig.json --noEmit",
+    "test": "node --test test/*.test.ts",
+    "dev": "node --env-file-if-exists=.env src/server.ts",
+    "start": "node --env-file-if-exists=.env dist/server.js",
+    "chat": "node --env-file-if-exists=.env src/cli.ts",
+    "demo": "node --env-file-if-exists=.env scripts/demo.ts",
+    "render": "node scripts/render-chat.ts",
+    "prepublishOnly": "npm run build && npm test"
+  },
+  "keywords": ["whatsapp", "whatsapp-cloud-api", "claude", "anthropic", "ollama", "appointments", "booking", "chatbot", "agent", "google-calendar", "clinic", "salon"],
+  "author": "Manuel Guerrero",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ManuelDev1810/whatsapp-appointment-agent.git"
+  },
+  "homepage": "https://github.com/ManuelDev1810/whatsapp-appointment-agent#readme",
+  "dependencies": {
+    "@anthropic-ai/sdk": "latest"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "typescript": "^5.9.0"
+  }
+}

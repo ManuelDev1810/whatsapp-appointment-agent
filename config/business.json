@@ -1,0 +1,59 @@
+{
+  "name": "Clínica Dental Sonrisa",
+  "timezone": "America/Santo_Domingo",
+  "locale": "es-DO",
+  "address": "Av. Independencia 123, Santo Domingo",
+  "phone": "+1 809 555 0123",
+  "description": {
+    "es": "clínica dental en Santo Domingo",
+    "en": "dental clinic in Santo Domingo"
+  },
+  "hours": {
+    "mon": [["08:00", "12:00"], ["13:00", "17:00"]],
+    "tue": [["08:00", "12:00"], ["13:00", "17:00"]],
+    "wed": [["08:00", "12:00"], ["13:00", "17:00"]],
+    "thu": [["08:00", "12:00"], ["13:00", "17:00"]],
+    "fri": [["08:00", "12:00"], ["13:00", "17:00"]],
+    "sat": [["08:00", "12:00"]],
+    "sun": []
+  },
+  "closedDates": ["2026-12-25", "2027-01-01"],
+  "slotStepMin": 30,
+  "minLeadMinutes": 60,
+  "maxDaysAhead": 45,
+  "services": [
+    { "id": "consulta", "name": "Consulta general", "nameEn": "General consultation", "durationMin": 30, "price": "RD$1,500" },
+    { "id": "limpieza", "name": "Limpieza dental", "nameEn": "Dental cleaning", "durationMin": 45, "price": "RD$2,500" },
+    { "id": "blanqueamiento", "name": "Blanqueamiento", "nameEn": "Teeth whitening", "durationMin": 60, "price": "RD$8,000" },
+    { "id": "ortodoncia", "name": "Evaluación de ortodoncia", "nameEn": "Orthodontics evaluation", "durationMin": 30, "price": "Gratis / Free" },
+    { "id": "urgencia", "name": "Urgencia (dolor, fractura)", "nameEn": "Emergency (pain, fracture)", "durationMin": 30, "price": "RD$2,000" }
+  ],
+  "faq": [
+    {
+      "q": "¿Aceptan seguro médico? / Do you take insurance?",
+      "a": "Sí: ARS Humano, ARS Universal, Senasa y Mapfre. Traiga su carnet. / Yes: ARS Humano, ARS Universal, Senasa and Mapfre. Bring your card."
+    },
+    {
+      "q": "¿Cómo puedo pagar? / Payment methods",
+      "a": "Efectivo, tarjeta de crédito o débito, y transferencia bancaria. / Cash, credit or debit card, and bank transfer."
+    },
+    {
+      "q": "¿Tienen parqueo? / Parking",
+      "a": "Sí, parqueo gratis para pacientes en el edificio. / Yes, free parking for patients in the building."
+    },
+    {
+      "q": "¿Qué traigo a la primera cita? / First visit",
+      "a": "Su cédula o pasaporte y el carnet del seguro si tiene. Llegue 10 minutos antes. / Your ID or passport and your insurance card if you have one. Arrive 10 minutes early."
+    },
+    {
+      "q": "¿Atienden niños? / Children",
+      "a": "Sí, atendemos niños a partir de 3 años. / Yes, we see children from age 3."
+    }
+  ],
+  "policies": [
+    "Cancelaciones o cambios con al menos 24 horas de anticipación. / Cancel or change at least 24 hours in advance.",
+    "Más de 15 minutos de retraso puede requerir reprogramar. / More than 15 minutes late may require rescheduling.",
+    "Las urgencias se atienden el mismo día según disponibilidad. / Emergencies are seen the same day when there is availability."
+  ],
+  "handoffNote": "Un miembro del equipo le escribirá por este mismo chat en horario de oficina. / A team member will reply in this chat during office hours."
+}
