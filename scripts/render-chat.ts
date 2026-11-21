@@ -1,9 +1,15 @@
-// Renders demo/transcript.json as a WhatsApp-style phone mockup (demo/chat.html) for screenshots.
+// Renders a demo transcript (demo/transcript.json) as a WhatsApp-style phone mockup for screenshots.
+//   npm run render                                   -> demo/chat.html
+//   npm run render -- demo/transcript-en.json        -> demo/chat-en.html
 import { readFileSync, writeFileSync } from "node:fs";
 
 const input = process.argv[2] ?? "demo/transcript.json";
-const output = process.argv[3] ?? "demo/chat.html";
-const data = JSON.parse(readFileSync(input, "utf8")) as { business: string; model: string; transcript: { role: string; text: string }[] };
+const output = process.argv[3] ?? input.replace(/transcript(-[a-z]+)?\.json$/, "chat$1.html");
+const data = JSON.parse(readFileSync(input, "utf8")) as { business: string; model: string; lang?: string; transcript: { role: string; text: string }[] };
+const lang = data.lang === "en" ? "en" : "es";
+const ui = lang === "en"
+  ? { status: "online", input: "Type a message", caption: "Real conversation generated with", am: "AM", pm: "PM" }
+  : { status: "en línea", input: "Escribe un mensaje", caption: "Conversación real generada con", am: "a. m.", pm: "p. m." };
 
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 let minute = 14 * 60 + 2;
@@ -11,7 +17,7 @@ const clock = () => {
   minute += 1 + Math.floor(Math.random() * 2);
   const h = Math.floor(minute / 60);
   const m = minute % 60;
-  return `${h > 12 ? h - 12 : h}:${m < 10 ? "0" : ""}${m} ${h >= 12 ? "p. m." : "a. m."}`;
+  return `${h > 12 ? h - 12 : h}:${m < 10 ? "0" : ""}${m} ${h >= 12 ? ui.pm : ui.am}`;
 };
 
 const bubbles = data.transcript
@@ -19,7 +25,7 @@ const bubbles = data.transcript
   .join("\n");
 
 const html = `<!doctype html>
-<html lang="es"><head><meta charset="utf-8"><title>${esc(data.business)} · demo</title>
+<html lang="${lang}"><head><meta charset="utf-8"><title>${esc(data.business)} · demo</title>
 <style>
   body { margin:0; padding:28px 0 18px; background:#0b141a; font-family:-apple-system,"Segoe UI",Helvetica,Arial,sans-serif; display:flex; flex-direction:column; justify-content:center; align-items:center; gap:14px; min-height:100vh; box-sizing:border-box; }
   .phone { width:430px; min-height:760px; display:flex; flex-direction:column; background:#e5ddd5; border-radius:36px; overflow:hidden; box-shadow:0 30px 80px rgba(0,0,0,.6); border:10px solid #111; }
@@ -38,11 +44,11 @@ const html = `<!doctype html>
   .caption { text-align:center; color:#8696a0; font-size:13px; line-height:1.5; }
 </style></head><body>
 <div class="phone">
-  <header><div class="avatar">${esc(data.business[0] ?? "C")}</div><div><div class="name">${esc(data.business)}</div><div class="status">en línea</div></div></header>
+  <header><div class="avatar">${esc(data.business[0] ?? "C")}</div><div><div class="name">${esc(data.business)}</div><div class="status">${ui.status}</div></div></header>
   <main>${bubbles}</main>
-  <footer><div class="input">Escribe un mensaje</div><div class="mic"></div></footer>
+  <footer><div class="input">${ui.input}</div><div class="mic"></div></footer>
 </div>
-<div class="caption">Conversación real generada con ${esc(data.model)}<br>github.com/ManuelDev1810/whatsapp-appointment-agent</div>
+<div class="caption">${ui.caption} ${esc(data.model)}<br>github.com/ManuelDev1810/whatsapp-appointment-agent</div>
 </body></html>`;
 
 writeFileSync(output, html);

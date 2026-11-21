@@ -1,7 +1,7 @@
 // Runs a scripted customer conversation against the configured model and saves the
 // transcript to demo/transcript.json. Use `npm run render` to turn it into a phone mockup.
 //   LLM_PROVIDER=ollama npm run demo
-//   npm run demo -- --en      (English customer)
+//   npm run demo -- --en      (English customer, saved to demo/transcript-en.json)
 import { mkdirSync, writeFileSync } from "node:fs";
 import { Agent } from "../src/agent.ts";
 import { LocalCalendar } from "../src/calendar/local.ts";
@@ -12,9 +12,9 @@ import { Store } from "../src/store.ts";
 const english = process.argv.includes("--en");
 const script = english
   ? [
-      "Hi, do you take ARS Humano insurance?",
-      "Great. I need a dental cleaning, do you have anything next week in the afternoon?",
-      "Thursday at 3 pm works",
+      "Hi! How much is a dental cleaning?",
+      "Ok. Do you have anything next week in the afternoon?",
+      "Thursday at 3 pm works for me",
       "Laura Mejía",
       "Yes, confirm it please",
       "Thanks! Is there parking?",
@@ -46,6 +46,7 @@ for (const line of script) {
 }
 
 mkdirSync("demo", { recursive: true });
-const out = { business: config.name, model: `${provider.name}/${provider.model}`, at: new Date().toISOString(), transcript, appointments: store.listAppointments({ customerId }) };
-writeFileSync("demo/transcript.json", JSON.stringify(out, null, 2));
-console.log("saved demo/transcript.json");
+const file = english ? "demo/transcript-en.json" : "demo/transcript.json";
+const out = { business: config.name, model: `${provider.name}/${provider.model}`, lang: english ? "en" : "es", at: new Date().toISOString(), transcript, appointments: store.listAppointments({ customerId }) };
+writeFileSync(file, JSON.stringify(out, null, 2));
+console.log(`saved ${file}`);

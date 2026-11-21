@@ -15,7 +15,9 @@
     "start": "node --env-file-if-exists=.env dist/server.js",
     "chat": "node --env-file-if-exists=.env src/cli.ts",
     "demo": "node --env-file-if-exists=.env scripts/demo.ts",
+    "demo:en": "node --env-file-if-exists=.env scripts/demo.ts --en",
     "render": "node scripts/render-chat.ts",
+    "render:en": "node scripts/render-chat.ts demo/transcript-en.json",
     "prepublishOnly": "npm run build && npm test"
   },
   "keywords": ["whatsapp", "whatsapp-cloud-api", "claude", "anthropic", "ollama", "appointments", "booking", "chatbot", "agent", "google-calendar", "clinic", "salon"],
