@@ -15,6 +15,34 @@ export interface ToolContext {
   channel: string;
   now: () => Date;
   log?: (msg: string) => void;
+  /**
+   * Index of the customer message being handled. When set, booking, cancelling and
+   * rescheduling need two calls in different turns: the first returns a summary to
+   * confirm, the second (after the customer said yes) executes. Unset = no gate.
+   */
+  turn?: number;
+}
+
+/**
+ * Enforces "ask the customer first" in code: the same action must be requested again in a
+ * later turn (after a new customer message) before it runs. Returns null when it may run.
+ */
+function confirmGate(ctx: ToolContext, action: string, args: Record<string, unknown>, summary: Record<string, unknown>): Record<string, unknown> | null {
+  if (ctx.turn === undefined) return null;
+  const convo = ctx.store.getConversation(ctx.customerId, ctx.channel);
+  const key = JSON.stringify({ action, ...args });
+  if (convo.proposal && convo.proposal.key === key && convo.proposal.turn < ctx.turn) {
+    convo.proposal = undefined;
+    return null;
+  }
+  convo.proposal = { key, turn: ctx.turn };
+  ctx.store.save();
+  return {
+    ok: false,
+    needs_confirmation: true,
+    summary,
+    instruction: "Not done yet. Send this summary to the customer and ask them to confirm. When they answer yes, call this tool again with exactly the same arguments.",
+  };
 }
 
 const MAX_TIMES_PER_DAY = 12;
@@ -110,6 +138,12 @@ function dayBounds(date: string, tz: string): [Date, Date] {
   return [zonedToUtc(p.y, p.m, p.d, 0, 0, tz), zonedToUtc(n.y, n.m, n.d, 0, 0, tz)];
 }
 
+/** "lunes, 23 de noviembre de 2026" in the business locale. */
+function dayLabel(date: string, config: BusinessConfig): string {
+  const p = parseDate(date)!;
+  return formatLocal(zonedToUtc(p.y, p.m, p.d, 12, 0, config.timezone), config.timezone, config.locale, false);
+}
+
 function apptOut(a: Appointment, ctx: ToolContext) {
   const s = findService(ctx.config, a.serviceId);
   const start = new Date(a.start);
@@ -119,6 +153,7 @@ function apptOut(a: Appointment, ctx: ToolContext) {
     service: s?.name ?? a.serviceId,
     date: toDateString(lp),
     time: toTimeString(lp),
+    label: dayLabel(toDateString(lp), ctx.config),
     when: formatLocal(start, ctx.config.timezone, ctx.config.locale),
     status: a.status,
   };
@@ -175,23 +210,33 @@ export async function executeTool(call: ToolCall, ctx: ToolContext): Promise<Too
         const first = str(input, "date");
         if (!parseDate(first)) return done({ ok: false, reason: `Invalid date "${first}", expected YYYY-MM-DD` });
         const days = Math.min(7, Math.max(1, Number(input["days"]) || 1));
-        const out: { date: string; weekday: string; status: string; times: string[]; more?: number }[] = [];
+        const out: { date: string; weekday: string; label: string; status: string; times: string[]; morning: string[]; afternoon: string[]; more?: number }[] = [];
         for (let i = 0; i < days; i++) {
           const date = addDays(first, i);
           const status = dayStatus(date, config, ctx.now());
           const weekday = weekdayOf(date, config.timezone);
+          const label = dayLabel(date, config);
           if (status !== "open") {
-            out.push({ date, weekday, status, times: [] });
+            out.push({ date, weekday, label, status, times: [], morning: [], afternoon: [] });
             continue;
           }
           const [from, to] = dayBounds(date, config.timezone);
           const busy = await busyFor(ctx, from, to);
           const times = availableSlots({ date, durationMin: service.durationMin, config, busy, now: ctx.now() });
-          const row: (typeof out)[number] = { date, weekday, status: times.length ? "open" : "full", times: times.slice(0, MAX_TIMES_PER_DAY) };
+          const shown = times.slice(0, MAX_TIMES_PER_DAY);
+          const row: (typeof out)[number] = {
+            date,
+            weekday,
+            label,
+            status: times.length ? "open" : "full",
+            times: shown,
+            morning: shown.filter((t) => t < "12:00"),
+            afternoon: shown.filter((t) => t >= "12:00"),
+          };
           if (times.length > MAX_TIMES_PER_DAY) row.more = times.length - MAX_TIMES_PER_DAY;
           out.push(row);
         }
-        return done({ ok: true, service: serviceOut(service), days: out, hint: "Offer at most 4 times to the customer, spread across the day." });
+        return done({ ok: true, service: serviceOut(service), days: out, hint: "Offer at most 4 times. If the customer asked for morning or afternoon, pick only from that list. Name the day exactly as in label and write times as 12-hour with am/pm (e.g. 3:00 pm). If the customer already chose a time that is in the list, do not list times again: say it is available and ask for what is still missing (usually the name)." });
       }
       case "book_appointment": {
         const service = findService(config, str(input, "service_id"));
@@ -200,6 +245,17 @@ export async function executeTool(call: ToolCall, ctx: ToolContext): Promise<Too
         if (name.length < 2) return done({ ok: false, reason: "customer_name is required" });
         const v = await validateStart(ctx, service, str(input, "date"), str(input, "time"));
         if (!v.ok) return done({ ok: false, reason: v.reason, alternatives: v.alternatives?.slice(0, 6) });
+        const args = { service_id: service.id, date: str(input, "date"), time: str(input, "time"), customer_name: name };
+        const gate = confirmGate(ctx, "book", args, {
+          service: service.name,
+          label: dayLabel(args.date, config),
+          date: args.date,
+          time: args.time,
+          customer_name: name,
+          duration_min: service.durationMin,
+          price: service.price ?? "",
+        });
+        if (gate) return done(gate);
         const nowIso = ctx.now().toISOString();
         const appt: Appointment = {
           code: store.newCode(),
@@ -229,6 +285,8 @@ export async function executeTool(call: ToolCall, ctx: ToolContext): Promise<Too
         const appt = store.findByCode(str(input, "code"));
         if (!appt || appt.customerId !== ctx.customerId) return done({ ok: false, reason: "No appointment with that code for this customer" });
         if (appt.status === "cancelled") return done({ ok: true, already_cancelled: true, appointment: apptOut(appt, ctx) });
+        const gate = confirmGate(ctx, "cancel", { code: appt.code }, { action: "cancel", appointment: apptOut(appt, ctx) });
+        if (gate) return done(gate);
         appt.status = "cancelled";
         appt.updatedAt = ctx.now().toISOString();
         await ctx.calendar.remove(appt);
@@ -245,6 +303,9 @@ export async function executeTool(call: ToolCall, ctx: ToolContext): Promise<Too
         const v = await validateStart(ctx, service, str(input, "date"), str(input, "time"), appt.code);
         if (!v.ok) return done({ ok: false, reason: v.reason, alternatives: v.alternatives?.slice(0, 6) });
         const previous = apptOut(appt, ctx);
+        const to = { date: str(input, "date"), time: str(input, "time") };
+        const gate = confirmGate(ctx, "reschedule", { code: appt.code, ...to }, { action: "reschedule", from: previous, to: { ...to, label: dayLabel(to.date, config) } });
+        if (gate) return done(gate);
         appt.start = v.start.toISOString();
         appt.end = v.end.toISOString();
         appt.updatedAt = ctx.now().toISOString();

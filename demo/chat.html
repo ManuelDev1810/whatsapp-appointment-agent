@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><title>Clínica Dental Sonrisa · demo</title>
+<style>
+  body { margin:0; padding:28px 0 18px; background:#0b141a; font-family:-apple-system,"Segoe UI",Helvetica,Arial,sans-serif; display:flex; flex-direction:column; justify-content:center; align-items:center; gap:14px; min-height:100vh; box-sizing:border-box; }
+  .phone { width:430px; min-height:760px; display:flex; flex-direction:column; background:#e5ddd5; border-radius:36px; overflow:hidden; box-shadow:0 30px 80px rgba(0,0,0,.6); border:10px solid #111; }
+  header { background:#075e54; color:#fff; padding:14px 16px; display:flex; align-items:center; gap:12px; }
+  .avatar { width:42px; height:42px; border-radius:50%; background:#25d366; display:grid; place-items:center; font-weight:700; color:#fff; }
+  .name { font-weight:600; font-size:16px; } .status { font-size:12px; opacity:.85; }
+  main { flex:1; padding:14px 12px; display:flex; flex-direction:column; gap:7px; justify-content:flex-end;
+         background-image:radial-gradient(rgba(0,0,0,.035) 1px, transparent 1px); background-size:14px 14px; }
+  .msg { max-width:84%; padding:7px 10px 19px; border-radius:9px; font-size:14.5px; line-height:1.38; position:relative; white-space:pre-wrap; box-shadow:0 1px .5px rgba(0,0,0,.13); color:#111; }
+  .me { align-self:flex-end; background:#dcf8c6; border-top-right-radius:0; }
+  .bot { align-self:flex-start; background:#fff; border-top-left-radius:0; }
+  time { position:absolute; right:8px; bottom:3px; font-size:10.5px; color:#667781; } .tick { color:#53bdeb; }
+  footer { display:flex; gap:8px; padding:8px; background:#f0f0f0; align-items:center; }
+  .input { flex:1; background:#fff; border-radius:20px; padding:10px 14px; color:#8696a0; font-size:14px; }
+  .mic { width:42px; height:42px; border-radius:50%; background:#00a884; }
+  .caption { text-align:center; color:#8696a0; font-size:13px; line-height:1.5; }
+</style></head><body>
+<div class="phone">
+  <header><div class="avatar">C</div><div><div class="name">Clínica Dental Sonrisa</div><div class="status">en línea</div></div></header>
+  <main><div class="msg me">Hola buenas, cuánto cuesta una limpieza?<time>2:03 p. m. <span class="tick">✓✓</span></time></div>
+<div class="msg bot">Una limpieza dental cuesta RD$2,500. ¿Deseas agendar una cita?<time>2:05 p. m.</time></div>
+<div class="msg me">Ok. Tienen algo la semana que viene en la tarde?<time>2:06 p. m. <span class="tick">✓✓</span></time></div>
+<div class="msg bot">Tengo disponibles horarios en la tarde para el lunes 23 a las 1:00 pm, 1:30 pm, 2:00 pm o 2:30 pm. ¿Te gustaría alguna de estas opciones?<time>2:08 p. m.</time></div>
+<div class="msg me">El jueves a las 3 me sirve<time>2:09 p. m. <span class="tick">✓✓</span></time></div>
+<div class="msg bot">Tienes disponible el jueves 26 a las 3:00 pm. ¿Es tu nombre Laura?<time>2:11 p. m.</time></div>
+<div class="msg me">Laura Mejía<time>2:13 p. m. <span class="tick">✓✓</span></time></div>
+<div class="msg bot">Laura, tu cita para la limpieza dental está agendada el jueves 26 de noviembre a las 3:00 pm. ¿Deseas confirmar?<time>2:14 p. m.</time></div>
+<div class="msg me">Sí, confírmala<time>2:16 p. m. <span class="tick">✓✓</span></time></div>
+<div class="msg bot">Tu cita está confirmada: el jueves 26 de noviembre a las 3:00 pm en Av. Independencia 123, Santo Domingo. Código de cita: M34-JF6. Recuerda llegar 10 minutos antes. ¿Necesitas ayuda con algo más?<time>2:18 p. m.</time></div>
+<div class="msg me">Gracias! Y hay parqueo?<time>2:19 p. m. <span class="tick">✓✓</span></time></div>
+<div class="msg bot">Sí, tenemos parqueo gratis para pacientes en el edificio. ¡Hasta pronto! 😊<time>2:21 p. m.</time></div></main>
+  <footer><div class="input">Escribe un mensaje</div><div class="mic"></div></footer>
+</div>
+<div class="caption">Conversación real generada con ollama/qwen3:14b<br>github.com/ManuelDev1810/whatsapp-appointment-agent</div>
+</body></html>

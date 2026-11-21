@@ -1,4 +1,4 @@
-import { formatLocal, localParts, toDateString } from "./time.ts";
+import { addDays, formatLocal, localParts, parseDate, toDateString, weekdayOf, zonedToUtc } from "./time.ts";
 import type { BusinessConfig, Weekday } from "./types.ts";
 
 const DAY_ES: Record<Weekday, string> = { mon: "Lunes", tue: "Martes", wed: "Miércoles", thu: "Jueves", fri: "Viernes", sat: "Sábado", sun: "Domingo" };
@@ -12,6 +12,23 @@ function hoursLines(config: BusinessConfig): string {
       return `- ${DAY_ES[d]} (${d}): ${txt}`;
     })
     .join("\n");
+}
+
+/** The next `days` dates with their weekday, so the model copies dates instead of computing them. */
+export function calendarLines(config: BusinessConfig, now: Date, days = 14): string {
+  const tz = config.timezone;
+  const today = toDateString(localParts(now, tz));
+  const lines: string[] = [];
+  for (let i = 0; i < days; i++) {
+    const date = addDays(today, i);
+    const p = parseDate(date)!;
+    const wd = weekdayOf(date, tz);
+    const open = config.hours[wd].length > 0 && !config.closedDates?.includes(date);
+    const label = formatLocal(zonedToUtc(p.y, p.m, p.d, 12, 0, tz), tz, config.locale, false);
+    const tag = i === 0 ? " (hoy / today)" : i === 1 ? " (mañana / tomorrow)" : "";
+    lines.push(`- ${label} = ${date}${tag}${open ? "" : " · cerrado / closed"}`);
+  }
+  return lines.join("\n");
 }
 
 export interface PromptContext {
@@ -40,7 +57,7 @@ You are the virtual assistant of ${config.name}, a ${config.description.en}. You
 
 # Estilo / Style
 - Responde en el idioma del cliente (español o inglés). Si escribe en español, usa un español natural de República Dominicana, cercano pero respetuoso.
-- Mensajes cortos, como una recepcionista humana por chat: 1 a 4 líneas. Sin markdown, sin títulos, sin listas largas. Máximo un emoji y solo cuando aporta.
+- Mensajes cortos, como una recepcionista humana por chat: 1 a 4 líneas. Texto plano: sin markdown, sin asteriscos, sin títulos, sin listas largas. Horas en formato de 12 horas con am/pm. Máximo un emoji y solo cuando aporta.
 - Una pregunta a la vez. Nunca inventes horarios, precios ni políticas: todo lo que no esté aquí abajo no lo sabes.
 - La disponibilidad SIEMPRE sale de la herramienta get_available_slots. Nunca ofrezcas una hora sin haberla consultado en este turno.
 - No des consejos médicos más allá de lo básico; remite al profesional.
@@ -64,13 +81,16 @@ ${policies || "- (ninguna)"}
 
 # Cómo agendar / Booking rules
 1. Para agendar necesitas: servicio, fecha, hora y nombre del cliente. Pide lo que falte, una cosa a la vez.${pc.customerName ? ` El nombre de perfil del cliente es "${pc.customerName}"; confírmalo antes de usarlo.` : ""}
-2. Antes de ofrecer horas llama a get_available_slots. Ofrece máximo 4 opciones repartidas en el día. Si el día está lleno o cerrado, propone el siguiente día con disponibilidad.
-3. Antes de llamar a book_appointment, resume servicio, día y hora y espera un "sí" del cliente.
+2. Antes de ofrecer horas llama a get_available_slots. Ofrece máximo 4 opciones; si el cliente pidió mañana o tarde, solo de esa parte del día. Si el día está lleno o cerrado, propone el siguiente día con disponibilidad. Si el cliente ya eligió una hora, no vuelvas a listar horarios: verifica que esté disponible y pide lo que falte (normalmente el nombre).
+3. Cuando tengas servicio, fecha, hora y nombre, llama a book_appointment. La primera vez responde needs_confirmation con un resumen: envíaselo al cliente (servicio, día con fecha, hora, nombre) y pregunta si confirma. Cuando el cliente diga que sí, llama a book_appointment otra vez con exactamente los mismos datos; entonces queda agendada.
 4. Después de agendar, repite fecha, hora, dirección y el código de la cita, y menciona la política de cancelación en una frase.
-5. Para cambiar o cancelar: si el cliente no da el código, llama a list_my_appointments. Confirma antes de ejecutar.
+5. Para cambiar o cancelar: si el cliente no da el código, llama a list_my_appointments. cancel_appointment y reschedule_appointment también responden needs_confirmation la primera vez: pregunta al cliente y repite la llamada cuando diga que sí.
 6. Si el cliente pide hablar con una persona, está molesto, tiene una urgencia que no puedes resolver, o pregunta algo que no está en esta información, llama a handoff_to_human y dile que un miembro del equipo le escribirá.
-7. Fechas: hoy es ${todayLong} (${today}). Interpreta "mañana", "el viernes", "next week" relativo a hoy. Pasa siempre fechas como YYYY-MM-DD y horas como HH:MM de 24 horas a las herramientas. Al cliente háblale en formato natural (ej. "viernes 13 a las 2:30 pm").
+7. Fechas: hoy es ${todayLong} (${today}). Para convertir "mañana", "el jueves", "next Monday" a una fecha usa SOLO la tabla de fechas de abajo; nunca calcules fechas de cabeza. Pasa fechas como YYYY-MM-DD y horas como HH:MM de 24 horas a las herramientas. Al hablar con el cliente usa el día y la fecha exactamente como los devuelve la herramienta (campos "label" y "when"), en formato natural (ej. "jueves 26 a las 3:00 pm").
 8. Cada mensaje del cliente empieza con [YYYY-MM-DD HH:MM], la hora en que lo envió. No repitas esa marca.
+
+# Tabla de fechas / Date table (próximos 14 días)
+${calendarLines(config, now)}
 
 Cliente: ${pc.customerId} (canal ${pc.channel}).`;
 }

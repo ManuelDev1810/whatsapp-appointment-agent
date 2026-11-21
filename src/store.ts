@@ -13,6 +13,10 @@ export interface Conversation {
   name?: string;
   turns: Turn[];
   handoff?: { reason: string; at: string };
+  /** Number of customer messages handled so far. */
+  turn?: number;
+  /** A booking/cancel/reschedule the model asked for and the customer has not confirmed yet. */
+  proposal?: { key: string; turn: number };
   updatedAt: string;
 }
 

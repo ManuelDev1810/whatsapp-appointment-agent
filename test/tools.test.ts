@@ -84,3 +84,31 @@ test("handoff flags the conversation; unknown tool is an error result", async ()
   const bad = await run(c, "teleport", {});
   assert.equal(bad.isError, true);
 });
+
+test("with a turn index, book / cancel / reschedule need a confirmation in a later turn", async () => {
+  const c = { ...ctx(), turn: 1 };
+  const args = { service_id: "consulta", date: "2026-11-10", time: "10:00", customer_name: "Ana", notes: "" };
+  const first = await run(c, "book_appointment", args);
+  assert.equal(first.json["needs_confirmation"], true);
+  assert.equal((first.json["summary"] as { label: string }).label, "martes, 10 de noviembre de 2026");
+  // same turn again: still not booked
+  assert.equal((await run(c, "book_appointment", args)).json["needs_confirmation"], true);
+  // changed details: a new proposal, still not booked
+  c.turn = 2;
+  assert.equal((await run(c, "book_appointment", { ...args, time: "11:00" })).json["needs_confirmation"], true);
+  c.turn = 3;
+  const booked = await run(c, "book_appointment", { ...args, time: "11:00" });
+  assert.equal(booked.json["ok"], true);
+  const code = (booked.json["appointment"] as { code: string }).code;
+
+  c.turn = 4;
+  assert.equal((await run(c, "reschedule_appointment", { code, date: "2026-11-12", time: "09:00" })).json["needs_confirmation"], true);
+  c.turn = 5;
+  assert.equal((await run(c, "reschedule_appointment", { code, date: "2026-11-12", time: "09:00" })).json["ok"], true);
+  c.turn = 6;
+  assert.equal((await run(c, "cancel_appointment", { code })).json["needs_confirmation"], true);
+  assert.equal(c.store.listAppointments({ customerId: c.customerId }).length, 1);
+  c.turn = 7;
+  assert.equal((await run(c, "cancel_appointment", { code })).json["ok"], true);
+  assert.equal(c.store.listAppointments({ customerId: c.customerId }).length, 0);
+});

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { Agent } from "../src/agent.ts";
+import { Agent, plainText } from "../src/agent.ts";
 import { LocalCalendar } from "../src/calendar/local.ts";
 import { Store } from "../src/store.ts";
 import { call, demoConfig, FailingProvider, MONDAY_8AM, ScriptedProvider, text } from "./helpers.ts";
@@ -20,6 +20,8 @@ test("plain answer: system prompt carries the business, user text carries the ti
   assert.match(req.system, /Clínica Test/);
   assert.match(req.system, /hoy es .*2026-11-09/i);
   assert.match(req.system, /"Ana"/);
+  assert.match(req.system, /martes, 10 de noviembre de 2026 = 2026-11-10 \(mañana \/ tomorrow\)/);
+  assert.match(req.system, /2026-11-15.*cerrado/);
   assert.equal(req.tools.length, 6);
   const first = req.turns[0]!;
   assert.equal(first.role, "user");
@@ -32,6 +34,8 @@ test("tool loop: availability then booking, results fed back, appointment stored
     call("c1", "get_available_slots", { date: "2026-11-10", service_id: "consulta", days: 1 }, "Déjame ver…"),
     text("Tengo 9:00, 10:00, 13:00 y 15:00. ¿Cuál prefieres?"),
     call("c2", "book_appointment", { service_id: "consulta", date: "2026-11-10", time: "10:00", customer_name: "Ana Pérez", notes: "" }),
+    text("Resumen: consulta, martes 10 de noviembre a las 10:00 am, a nombre de Ana Pérez. ¿Confirmo?"),
+    call("c3", "book_appointment", { service_id: "consulta", date: "2026-11-10", time: "10:00", customer_name: "Ana Pérez", notes: "" }),
     text("Listo, martes 10 a las 10:00 am."),
   ]);
   const { agent, store } = agentWith(provider);
@@ -46,7 +50,15 @@ test("tool loop: availability then booking, results fed back, appointment stored
   assert.ok(out.days[0]!.times.includes("10:00"));
 
   const r2 = await agent.handle("18095551234", "whatsapp", "a las 10 por favor, soy Ana Pérez");
-  assert.match(r2, /Listo/);
+  assert.match(r2, /Confirmo/);
+  assert.equal(store.listAppointments({ customerId: "18095551234" }).length, 0, "nothing booked before the customer confirms");
+  const gateReq = provider.requests[3]!;
+  const gateTurn = gateReq.turns[gateReq.turns.length - 1]!;
+  assert.ok(gateTurn.role === "tool");
+  assert.equal((JSON.parse(gateTurn.results[0]!.output) as { needs_confirmation: boolean }).needs_confirmation, true);
+
+  const r3 = await agent.handle("18095551234", "whatsapp", "sí");
+  assert.match(r3, /Listo/);
   const appts = store.listAppointments({ customerId: "18095551234" });
   assert.equal(appts.length, 1);
   assert.equal(appts[0]!.start, "2026-11-10T14:00:00.000Z");
@@ -83,4 +95,8 @@ test("runaway tool loops stop at maxIterations", async () => {
   const reply = await agent.handle("1", "web", "mis citas");
   assert.equal(provider.requests.length, 3);
   assert.equal(reply, "un momento");
+});
+
+test("plainText strips markdown that chat channels would show literally", () => {
+  assert.equal(plainText("Código: **ABC-123**\n## Nota\n- uno\n* dos"), "Código: ABC-123\nNota\n• uno\n• dos");
 });

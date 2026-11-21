@@ -34,6 +34,16 @@ function looksEnglish(text: string): boolean {
   return score(en) > score(es);
 }
 
+/** Chat channels show markdown literally, so strip the bits small models still emit. */
+export function plainText(text: string): string {
+  return text
+    .replace(/\*\*(.+?)\*\*/g, "$1")
+    .replace(/__(.+?)__/g, "$1")
+    .replace(/^#{1,6}\s+/gm, "")
+    .replace(/^\s*[-*]\s+/gm, "• ")
+    .trim();
+}
+
 export class Agent {
   readonly config: BusinessConfig;
   readonly store: Store;
@@ -56,13 +66,14 @@ export class Agent {
   async handle(customerId: string, channel: string, text: string, opts: HandleOptions = {}): Promise<string> {
     const convo = this.store.getConversation(customerId, channel);
     if (opts.name && !convo.name) convo.name = opts.name;
+    convo.turn = (convo.turn ?? 0) + 1;
     const at = this.now().toISOString();
     const userText = `[${stamp(this.now(), this.config.timezone)}] ${text.trim()}`;
     convo.turns.push({ role: "user", text: userText, at });
 
     const system = buildSystemPrompt(this.config, this.now(), { customerId, channel, customerName: convo.name });
     const tools = toolDefs(this.config);
-    const ctx = { config: this.config, store: this.store, calendar: this.calendar, customerId, channel, now: this.now, log: this.log };
+    const ctx = { config: this.config, store: this.store, calendar: this.calendar, customerId, channel, now: this.now, log: this.log, turn: convo.turn };
     const fallback = looksEnglish(text) ? FALLBACK_EN : FALLBACK_ES;
 
     let reply = "";
@@ -102,6 +113,7 @@ export class Agent {
     }
 
     if (!reply) reply = fallback;
+    reply = plainText(reply);
     convo.updatedAt = this.now().toISOString();
     this.store.trimConversation(convo);
     this.store.save();

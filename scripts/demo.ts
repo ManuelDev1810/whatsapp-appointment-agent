@@ -13,15 +13,17 @@ const english = process.argv.includes("--en");
 const script = english
   ? [
       "Hi, do you take ARS Humano insurance?",
-      "Great. I need a dental cleaning, do you have anything this week in the afternoon?",
-      "Thursday at 3 pm works. My name is Laura Mejía.",
-      "Yes, confirm it please.",
-      "Thanks! What should I bring?",
+      "Great. I need a dental cleaning, do you have anything next week in the afternoon?",
+      "Thursday at 3 pm works",
+      "Laura Mejía",
+      "Yes, confirm it please",
+      "Thanks! Is there parking?",
     ]
   : [
       "Hola buenas, cuánto cuesta una limpieza?",
-      "Ok. Tienen algo esta semana en la tarde?",
-      "El jueves a las 3 me sirve. Soy Laura Mejía",
+      "Ok. Tienen algo la semana que viene en la tarde?",
+      "El jueves a las 3 me sirve",
+      "Laura Mejía",
       "Sí, confírmala",
       "Gracias! Y hay parqueo?",
     ];
