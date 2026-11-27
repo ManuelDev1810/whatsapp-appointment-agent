@@ -47,7 +47,15 @@ function confirmGate(ctx: ToolContext, action: string, args: Record<string, unkn
 
 const MAX_TIMES_PER_DAY = 12;
 
+const BOOKING_TOOLS = new Set(["get_available_slots", "book_appointment", "list_my_appointments", "cancel_appointment", "reschedule_appointment"]);
+
+/** Tools offered to the model. With booking turned off (FAQ-only tier) only the handoff remains. */
 export function toolDefs(config: BusinessConfig): ToolDef[] {
+  const all = allToolDefs(config);
+  return config.bookingEnabled ? all : all.filter((d) => !BOOKING_TOOLS.has(d.name));
+}
+
+function allToolDefs(config: BusinessConfig): ToolDef[] {
   const serviceIds = config.services.map((s) => s.id);
   const date = { type: "string", description: "Date in the business time zone, format YYYY-MM-DD" };
   const time = { type: "string", description: "Local start time, 24h format HH:MM (e.g. 14:30)" };
@@ -203,6 +211,9 @@ export async function executeTool(call: ToolCall, ctx: ToolContext): Promise<Too
   try {
     const input = call.input ?? {};
     const { config, store } = ctx;
+    if (!config.bookingEnabled && BOOKING_TOOLS.has(call.name)) {
+      return done({ ok: false, reason: "Booking is turned off for this business. Do not offer times; follow the booking instructions in the system prompt." });
+    }
     switch (call.name) {
       case "get_available_slots": {
         const service = findService(config, str(input, "service_id"));

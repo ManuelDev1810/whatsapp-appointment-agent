@@ -14,7 +14,9 @@ Runs on **Claude** (production) or on a **local model through Ollama** (free, no
 - **Books only real slots.** Availability is computed from your opening hours, service durations, lead time and what is already in the calendar. The model never guesses a time.
 - **Books, reschedules, cancels** with a confirmation code tied to the customer's phone number. Nobody can cancel someone else's appointment.
 - **Cannot act without a yes.** A booking, cancel or reschedule request first comes back as a summary for the customer; it only executes when the model repeats it in a later turn, after the customer answered. Enforced in code, so it holds on any model, however small.
-- **Hands off to a human** when the customer asks for one, is upset, or asks something outside the script. The conversation is flagged for the owner.
+- **Tap instead of type.** Offered times arrive as a WhatsApp list and a pending booking as "Yes, confirm / Change something" buttons. The choices come from the availability the tools returned, never from the model, and typing still works.
+- **Hands off to a human** when the customer asks for one, is upset, or asks something outside the script. The owner gets an alert on their own WhatsApp, the assistant goes quiet with that customer, and the owner answers by swiping "reply" on the alert: the message reaches the customer from the business number. "listo" hands the chat back, and the assistant knows what was said meanwhile.
+- **FAQ-only mode**: set `"bookingEnabled": false` and it only answers questions and passes booking requests to staff (or to `bookingNote`).
 - **Bilingual** by default: replies in the customer's language, Dominican Spanish flavor out of the box.
 - **Safe to run**: webhook signature verification, per-customer message queue, duplicate delivery protection, model failure fallback with handoff.
 
@@ -50,6 +52,8 @@ Everything the assistant knows lives in [`config/business.json`](config/business
   "slotStepMin": 30, "minLeadMinutes": 60, "maxDaysAhead": 45
 }
 ```
+
+Optional keys: `"bookingEnabled": false` (questions only, no booking), `"bookingNote"` (what to tell customers who want to book in that mode), `"handoffPauseHours": 12` (how long the assistant stays quiet after a handoff unless the owner hands back earlier).
 
 Change the file, restart, done. No prompt engineering required.
 
@@ -93,7 +97,8 @@ Zero runtime dependencies besides the Anthropic SDK. Node 24 runs the TypeScript
 ## Owner views
 
 - `GET /admin/appointments?token=ADMIN_TOKEN` – every appointment, including cancelled.
-- `GET /admin/handoffs?token=ADMIN_TOKEN` – conversations waiting for a human, with the reason.
+- `GET /admin/handoffs?token=ADMIN_TOKEN` – conversations handed to a human, with the reason.
+- With `OWNER_WHATSAPP` set, handoffs also arrive on the owner's WhatsApp. Swipe-reply to the alert (or to any forwarded customer message) to answer; write `#1234 text` with the customer's last 4 digits if you prefer; reply `listo` / `done` to hand back. WhatsApp only delivers free-form messages within 24 hours of the owner's last message to the business number, so for production also create a utility template (body with `{{1}}` customer and `{{2}}` reason) and set `OWNER_ALERT_TEMPLATE`.
 - `GET /health`
 
 ## Tests
@@ -102,7 +107,7 @@ Zero runtime dependencies besides the Anthropic SDK. Node 24 runs the TypeScript
 npm test
 ```
 
-Nine test files (36 tests) cover time-zone math (including DST), slot generation, conflicts, ownership rules, the agent loop with a scripted model, both LLM providers against fake HTTP servers, the WhatsApp webhook (handshake, signature, dedupe, async reply), the HTTP server and the Google Calendar client (JWT signing verified with the public key). No network access needed.
+Eleven test files (48 tests) cover time-zone math (including DST), slot generation, conflicts, ownership rules, the agent loop with a scripted model, both LLM providers against fake HTTP servers, the WhatsApp webhook (handshake, signature, dedupe, async reply), interactive lists and buttons, the owner handoff relay end to end, FAQ-only mode, the HTTP server and the Google Calendar client (JWT signing verified with the public key). No network access needed.
 
 ## Deploy
 
@@ -115,7 +120,7 @@ Works as-is on Fly.io, Railway, Render or a US$5 VPS. Replies take 3 to 10 secon
 
 ## Not included (yet)
 
-Voice notes and images (replied with a polite "text only"), payments and deposits, reminders before the appointment, multiple staff members with separate calendars. All of these are a few hours each on top of this base.
+Voice notes and images (replied with a polite "text only"; during a handoff the owner is told to check the app), payments and deposits, reminders before the appointment, multiple staff members with separate calendars. All of these are a few hours each on top of this base.
 
 ## Need this for your business?
 

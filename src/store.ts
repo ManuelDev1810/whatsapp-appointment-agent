@@ -12,7 +12,12 @@ export interface Conversation {
   channel: string;
   name?: string;
   turns: Turn[];
-  handoff?: { reason: string; at: string };
+  /** Set when the assistant passed the chat to staff; resolvedAt when staff handed it back. */
+  handoff?: { reason: string; at: string; resolvedAt?: string };
+  /** What the customer and staff said while the assistant was paused; fed to the model on the next turn. */
+  staffNotes?: string[];
+  /** Language the customer writes in, kept across messages that don't say ("Sí", a tapped option). */
+  lang?: "es" | "en";
   /** Number of customer messages handled so far. */
   turn?: number;
   /** A booking/cancel/reschedule the model asked for and the customer has not confirmed yet. */
@@ -23,9 +28,12 @@ export interface Conversation {
 interface Db {
   appointments: Appointment[];
   conversations: Record<string, Conversation>;
+  /** WhatsApp message id of an alert/forward sent to the owner -> customer it is about. */
+  relay: Record<string, string>;
 }
 
 const MAX_TURNS = 40;
+const MAX_RELAY = 500;
 const CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; // no 0/O/1/I
 
 export class Store {
@@ -35,10 +43,10 @@ export class Store {
   /** `path` null = in-memory (tests). */
   constructor(path: string | null) {
     this.path = path;
-    this.db = { appointments: [], conversations: {} };
+    this.db = { appointments: [], conversations: {}, relay: {} };
     if (path && existsSync(path)) {
       const raw = JSON.parse(readFileSync(path, "utf8")) as Partial<Db>;
-      this.db = { appointments: raw.appointments ?? [], conversations: raw.conversations ?? {} };
+      this.db = { appointments: raw.appointments ?? [], conversations: raw.conversations ?? {}, relay: raw.relay ?? {} };
     }
   }
 
@@ -61,6 +69,11 @@ export class Store {
     return c;
   }
 
+  /** Like getConversation but never creates one. */
+  findConversation(customerId: string): Conversation | undefined {
+    return this.db.conversations[customerId];
+  }
+
   /** Drop the oldest turns, always cutting at a user turn so tool calls stay paired with their results. */
   trimConversation(c: Conversation, maxTurns = MAX_TURNS): void {
     if (c.turns.length <= maxTurns) return;
@@ -75,6 +88,18 @@ export class Store {
 
   listHandoffs(): Conversation[] {
     return Object.values(this.db.conversations).filter((c) => c.handoff);
+  }
+
+  // ---- owner relay ----
+
+  rememberRelay(messageId: string, customerId: string): void {
+    this.db.relay[messageId] = customerId;
+    const keys = Object.keys(this.db.relay);
+    for (const k of keys.slice(0, Math.max(0, keys.length - MAX_RELAY))) delete this.db.relay[k];
+  }
+
+  relayTarget(messageId: string): string | undefined {
+    return this.db.relay[messageId];
   }
 
   // ---- appointments ----

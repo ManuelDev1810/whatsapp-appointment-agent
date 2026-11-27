@@ -25,7 +25,18 @@ export interface BusinessConfig {
   faq: { q: string; a: string }[];
   policies: string[];
   handoffNote?: string;
+  /** false = FAQ-only assistant: no booking tools, customers who want a time are sent to bookingNote or to staff. */
+  bookingEnabled: boolean;
+  /** What to tell customers who want to book when bookingEnabled is false (e.g. "Llama al 809-555-0123"). */
+  bookingNote?: string;
+  /** After a handoff, the assistant stays quiet with that customer for this long (or until staff hands back). */
+  handoffPauseHours: number;
 }
+
+/** Tappable choices sent with a reply (WhatsApp interactive messages; buttons in the web chat). */
+export type ReplyOptions =
+  | { kind: "buttons"; buttons: { id: string; title: string }[] }
+  | { kind: "list"; button: string; rows: { id: string; title: string; description?: string }[] };
 
 export interface Interval {
   /** ISO 8601 UTC */

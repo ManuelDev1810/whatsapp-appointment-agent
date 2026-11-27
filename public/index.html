@@ -21,6 +21,9 @@
   .bot { align-self:flex-start; background:var(--bot); border-top-left-radius:0; }
   .msg time { position:absolute; right:8px; bottom:3px; font-size:10.5px; color:var(--muted); }
   .typing { align-self:flex-start; background:#fff; border-radius:8px; padding:10px 14px; color:var(--muted); font-size:13px; }
+  .choices { align-self:flex-start; display:flex; flex-wrap:wrap; gap:6px; max-width:90%; }
+  .choices button { background:#fff; color:#027eb5; border:none; border-radius:16px; padding:7px 12px; font-size:13.5px; cursor:pointer; box-shadow:0 1px .5px rgba(0,0,0,.13); text-align:left; }
+  .choices button small { display:block; color:var(--muted); font-size:11px; }
   form { display:flex; gap:8px; padding:8px; background:#f0f0f0; }
   input { flex:1; border:none; border-radius:20px; padding:10px 14px; font-size:15px; outline:none; }
   form button { border:none; border-radius:50%; width:42px; height:42px; background:#00a884; color:#fff; font-size:18px; cursor:pointer; }
@@ -65,10 +68,32 @@
     log.scrollTop = log.scrollHeight;
   }
 
-  document.getElementById('f').addEventListener('submit', async (e) => {
+  // Tappable choices (WhatsApp list rows / reply buttons). Tapping sends the same text WhatsApp would.
+  function choices(options) {
+    document.querySelectorAll('.choices').forEach(c => c.remove());
+    if (!options) return;
+    const items = options.kind === 'buttons' ? options.buttons : options.rows;
+    const box = document.createElement('div');
+    box.className = 'choices';
+    for (const it of items) {
+      const b = document.createElement('button');
+      b.textContent = it.title;
+      if (it.description) { const s = document.createElement('small'); s.textContent = it.description; b.appendChild(s); }
+      b.addEventListener('click', () => sendMessage(it.description ? it.title + ' (' + it.description + ')' : it.title));
+      box.appendChild(b);
+    }
+    log.appendChild(box);
+    log.scrollTop = log.scrollHeight;
+  }
+
+  document.getElementById('f').addEventListener('submit', (e) => {
     e.preventDefault();
-    const message = input.value.trim();
+    sendMessage(input.value.trim());
+  });
+
+  async function sendMessage(message) {
     if (!message) return;
+    choices(null);
     add('me', message);
     input.value = '';
     send.disabled = true;
@@ -82,6 +107,7 @@
       const j = await r.json();
       typing.remove();
       add('bot', j.reply || j.error || '…');
+      choices(j.options);
     } catch (err) {
       typing.remove();
       add('bot', 'Error de conexión: ' + err.message);
@@ -89,7 +115,7 @@
       send.disabled = false;
       input.focus();
     }
-  });
+  }
 
   document.getElementById('reset').addEventListener('click', async () => {
     await fetch('/chat', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ sessionId, reset: true }) });

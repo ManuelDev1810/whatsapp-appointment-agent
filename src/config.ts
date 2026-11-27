@@ -51,5 +51,8 @@ export function validateBusinessConfig(raw: Partial<BusinessConfig>): BusinessCo
     faq: raw.faq ?? [],
     policies: raw.policies ?? [],
     handoffNote: raw.handoffNote,
+    bookingEnabled: raw.bookingEnabled ?? true,
+    bookingNote: raw.bookingNote,
+    handoffPauseHours: raw.handoffPauseHours ?? 12,
   };
 }

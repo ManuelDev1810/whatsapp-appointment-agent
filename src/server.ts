@@ -6,6 +6,8 @@ import { fileURLToPath } from "node:url";
 import type { Agent } from "./agent.ts";
 import { parseIncoming, verifySignature, verifyWebhook, whatsappFromEnv, type WhatsAppClient } from "./channels/whatsapp.ts";
 import { env } from "./config.ts";
+import { shortPrompt } from "./options.ts";
+import { relayFromEnv, type OwnerRelay } from "./relay.ts";
 
 const MAX_BODY = 1_000_000;
 const NON_TEXT_REPLY = "Por ahora solo puedo leer mensajes de texto 🙏 Escríbeme lo que necesitas.\nFor now I can only read text messages. Type what you need.";
@@ -52,6 +54,8 @@ export interface ServerOptions {
   verifyToken?: string;
   appSecret?: string;
   adminToken?: string;
+  /** Owner alerts and replies for human handoff. Without it handoffs are only flagged at /admin/handoffs. */
+  relay?: OwnerRelay | null;
   log?: (msg: string) => void;
 }
 
@@ -99,8 +103,8 @@ export function createAppServer(opts: ServerOptions) {
         }
         const message = String(body.message ?? "").slice(0, 2000).trim();
         if (!message) return json(res, 400, { error: "message is required" });
-        const reply = await opts.agent.handle(`web:${sessionId}`, "web", message);
-        return json(res, 200, { reply });
+        const r = await opts.agent.handleRich(`web:${sessionId}`, "web", message);
+        return json(res, 200, r.options ? { reply: r.text, options: r.options } : { reply: r.text });
       }
 
       if (path === "/webhook" && req.method === "GET") {
@@ -124,8 +128,16 @@ export function createAppServer(opts: ServerOptions) {
           queue.run(m.from, async () => {
             try {
               await wa.markRead(m.id).catch(() => {});
-              const reply = m.text ? await opts.agent.handle(m.from, "whatsapp", m.text, { name: m.name }) : NON_TEXT_REPLY;
-              await wa.sendText(m.from, reply);
+              const relay = opts.relay;
+              if (relay?.isOwner(m.from)) return await relay.fromOwner(m);
+              if (relay && opts.agent.isPaused(m.from)) return await relay.forward(m);
+              if (!m.text) {
+                await wa.sendText(m.from, NON_TEXT_REPLY);
+                return;
+              }
+              const r = await opts.agent.handleRich(m.from, "whatsapp", m.text, { name: m.name });
+              await wa.sendReply(m.from, r.text, r.options, shortPrompt(r.lang));
+              if (r.handoff && relay) await relay.alert(m.from, r.handoff.reason, m.text);
             } catch (err) {
               log(`whatsapp ${m.from}: ${err instanceof Error ? err.message : String(err)}`);
             }
@@ -158,7 +170,8 @@ if (isMain) {
   const agent = createApp();
   const whatsapp = whatsappFromEnv();
   const port = Number(env("PORT", "3000"));
-  createAppServer({ agent, whatsapp, verifyToken: env("WHATSAPP_VERIFY_TOKEN"), appSecret: env("WHATSAPP_APP_SECRET") || undefined, adminToken: env("ADMIN_TOKEN") || undefined }).listen(port, () => {
-    console.log(`[server] http://localhost:${port}  (web chat)  ·  POST /webhook  (WhatsApp${whatsapp ? "" : ": not configured"})`);
+  const relay = relayFromEnv(agent, whatsapp, (m) => console.log(`[relay] ${m}`));
+  createAppServer({ agent, whatsapp, relay, verifyToken: env("WHATSAPP_VERIFY_TOKEN"), appSecret: env("WHATSAPP_APP_SECRET") || undefined, adminToken: env("ADMIN_TOKEN") || undefined }).listen(port, () => {
+    console.log(`[server] http://localhost:${port}  (web chat)  ·  POST /webhook  (WhatsApp${whatsapp ? "" : ": not configured"})  ·  handoff alerts: ${relay ? "on" : "off (set OWNER_WHATSAPP)"}`);
   });
 }
