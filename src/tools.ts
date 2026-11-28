@@ -45,7 +45,54 @@ function confirmGate(ctx: ToolContext, action: string, args: Record<string, unkn
   };
 }
 
-const MAX_TIMES_PER_DAY = 12;
+/** Times returned per day: a few spread over the day, or the ones nearest to what the customer asked for. */
+const SPREAD_PER_DAY = 6;
+const NEAREST_PER_DAY = 4;
+
+const minutes = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
+
+/** Picks what to show: nearest to the preferred time, else evenly spread (first and last included). */
+export function pickTimes(times: string[], partOfDay: string, preferred: string): string[] {
+  const pool = times.filter((t) => (partOfDay === "morning" ? t < "12:00" : partOfDay === "afternoon" ? t >= "12:00" : true));
+  if (preferred) {
+    const p = minutes(preferred);
+    return [...pool].sort((a, b) => Math.abs(minutes(a) - p) - Math.abs(minutes(b) - p)).slice(0, NEAREST_PER_DAY).sort();
+  }
+  if (pool.length <= SPREAD_PER_DAY) return pool;
+  const picked = new Set<string>();
+  for (let i = 0; i < SPREAD_PER_DAY; i++) picked.add(pool[Math.round((i * (pool.length - 1)) / (SPREAD_PER_DAY - 1))]!);
+  return [...picked];
+}
+
+/** "10:00", "10am", "3 pm", "15:30" -> "HH:MM"; anything else -> "". */
+function normalizeTime(raw: string): string {
+  const p = parseTime(raw);
+  if (p) return toTimeString(p);
+  const m = /^(\d{1,2})(?::(\d{2}))?\s*([ap])\.?\s?m\.?$/i.exec(raw.trim());
+  if (!m) return "";
+  let h = Number(m[1]);
+  if (m[3]!.toLowerCase() === "p" && h < 12) h += 12;
+  if (m[3]!.toLowerCase() === "a" && h === 12) h = 0;
+  return h < 24 ? toTimeString({ h, mi: Number(m[2] ?? 0) }) : "";
+}
+
+const fold = (s: string) => s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+
+/**
+ * A name the customer really gave: no digits or option labels, and (once the customer has written
+ * anything) at least one of its words appears in their own messages or channel profile name.
+ * Stops small models from booking as "Mar 1" after a tapped list row or inventing "Cliente".
+ */
+function nameProblem(ctx: ToolContext, name: string): string | null {
+  if (/[\d·]/.test(name) || /\b(am|pm)\b/i.test(name)) return "That is not a person's name. Ask the customer for their full name.";
+  const convo = ctx.store.findConversation(ctx.customerId);
+  const said = (convo?.turns ?? []).filter((t) => t.role === "user").map((t) => (t.role === "user" ? fold(t.text) : ""));
+  if (said.length === 0) return null;
+  const haystack = ` ${[...said, fold(convo?.name ?? "")].join(" ").replace(/[^\p{L}\s]/gu, " ")} `;
+  const words = fold(name).split(/\s+/).filter((w) => w.length >= 2);
+  if (words.some((w) => haystack.includes(` ${w} `))) return null;
+  return "The customer has not told you this name. Ask for their full name and use exactly what they write; never invent one.";
+}
 
 const BOOKING_TOOLS = new Set(["get_available_slots", "book_appointment", "list_my_appointments", "cancel_appointment", "reschedule_appointment"]);
 
@@ -64,15 +111,17 @@ function allToolDefs(config: BusinessConfig): ToolDef[] {
     {
       name: "get_available_slots",
       description:
-        "Free start times for a service on one or more days. Call this before offering any time to the customer. Returns per-day status and times.",
+        "Free start times for a service on one or more days. Call this before offering any time to the customer. Returns per-day status, a few times to offer and, when the customer named a time, whether that exact time is free.",
       input_schema: {
         type: "object",
         properties: {
           date,
           service_id: { type: "string", enum: serviceIds, description: "Service id from the services list" },
           days: { type: "integer", minimum: 1, maximum: 7, description: "How many consecutive days to check starting at date (1-7)" },
+          part_of_day: { type: "string", enum: ["any", "morning", "afternoon"], description: "morning/afternoon if the customer asked for one, else any" },
+          preferred_time: { type: "string", description: "Time the customer asked for, HH:MM 24h (\"10am\" -> 10:00), or empty string" },
         },
-        required: ["date", "service_id", "days"],
+        required: ["date", "service_id", "days", "part_of_day", "preferred_time"],
         additionalProperties: false,
       },
     },
@@ -221,39 +270,41 @@ export async function executeTool(call: ToolCall, ctx: ToolContext): Promise<Too
         const first = str(input, "date");
         if (!parseDate(first)) return done({ ok: false, reason: `Invalid date "${first}", expected YYYY-MM-DD` });
         const days = Math.min(7, Math.max(1, Number(input["days"]) || 1));
-        const out: { date: string; weekday: string; label: string; status: string; times: string[]; morning: string[]; afternoon: string[]; more?: number }[] = [];
+        const partOfDay = str(input, "part_of_day") || "any";
+        const preferred = normalizeTime(str(input, "preferred_time"));
+        const out: { date: string; weekday: string; label: string; status: string; times: string[]; free_count: number; preferred_time_available?: boolean }[] = [];
         for (let i = 0; i < days; i++) {
           const date = addDays(first, i);
           const status = dayStatus(date, config, ctx.now());
           const weekday = weekdayOf(date, config.timezone);
           const label = dayLabel(date, config);
           if (status !== "open") {
-            out.push({ date, weekday, label, status, times: [], morning: [], afternoon: [] });
+            out.push({ date, weekday, label, status, times: [], free_count: 0 });
             continue;
           }
           const [from, to] = dayBounds(date, config.timezone);
           const busy = await busyFor(ctx, from, to);
           const times = availableSlots({ date, durationMin: service.durationMin, config, busy, now: ctx.now() });
-          const shown = times.slice(0, MAX_TIMES_PER_DAY);
           const row: (typeof out)[number] = {
             date,
             weekday,
             label,
             status: times.length ? "open" : "full",
-            times: shown,
-            morning: shown.filter((t) => t < "12:00"),
-            afternoon: shown.filter((t) => t >= "12:00"),
+            times: pickTimes(times, partOfDay, preferred),
+            free_count: times.length,
           };
-          if (times.length > MAX_TIMES_PER_DAY) row.more = times.length - MAX_TIMES_PER_DAY;
+          if (preferred) row.preferred_time_available = times.includes(preferred);
           out.push(row);
         }
-        return done({ ok: true, service: serviceOut(service), days: out, hint: "Offer at most 4 times. If the customer asked for morning or afternoon, pick only from that list. Name the day exactly as in label and write times as 12-hour with am/pm (e.g. 3:00 pm). If the customer already chose a time that is in the list, do not list times again: say it is available and ask for what is still missing (usually the name)." });
+        return done({ ok: true, service: serviceOut(service), days: out, hint: "Offer at most 4 of these times. Name the day exactly as in label and write times as 12-hour with am/pm (e.g. 3:00 pm). If preferred_time_available is true, do not list times: say that time is available and ask for what is still missing (usually the customer's full name). If it is false, say so and offer the times listed." });
       }
       case "book_appointment": {
         const service = findService(config, str(input, "service_id"));
         if (!service) return done({ ok: false, reason: `Unknown service. Valid ids: ${config.services.map((s) => s.id).join(", ")}` });
         const name = str(input, "customer_name");
         if (name.length < 2) return done({ ok: false, reason: "customer_name is required" });
+        const badName = nameProblem(ctx, name);
+        if (badName) return done({ ok: false, reason: badName });
         const v = await validateStart(ctx, service, str(input, "date"), str(input, "time"));
         if (!v.ok) return done({ ok: false, reason: v.reason, alternatives: v.alternatives?.slice(0, 6) });
         const args = { service_id: service.id, date: str(input, "date"), time: str(input, "time"), customer_name: name };

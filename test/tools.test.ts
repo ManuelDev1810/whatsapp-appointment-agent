@@ -112,3 +112,26 @@ test("with a turn index, book / cancel / reschedule need a confirmation in a lat
   assert.equal((await run(c, "cancel_appointment", { code })).json["ok"], true);
   assert.equal(c.store.listAppointments({ customerId: c.customerId }).length, 0);
 });
+
+test("slots: a named time says if it is free and returns the 4 nearest; part of day filters", async () => {
+  const c = ctx();
+  const r = await run(c, "get_available_slots", { date: "2026-11-10", service_id: "consulta", days: 1, part_of_day: "any", preferred_time: "10am" });
+  const day = (r.json["days"] as { times: string[]; preferred_time_available: boolean; free_count: number }[])[0]!;
+  assert.equal(day.preferred_time_available, true);
+  assert.deepEqual(day.times, ["09:00", "09:30", "10:00", "10:30"]);
+  assert.equal(day.free_count, 16);
+  const pm = await run(c, "get_available_slots", { date: "2026-11-10", service_id: "consulta", days: 1, part_of_day: "afternoon", preferred_time: "" });
+  const pmDay = (pm.json["days"] as { times: string[] }[])[0]!;
+  assert.ok(pmDay.times.length <= 6 && pmDay.times.every((t) => t >= "13:00"));
+});
+
+test("booking refuses names the customer never gave (tapped option labels, invented names)", async () => {
+  const c = ctx();
+  const convo = c.store.getConversation(c.customerId, "test");
+  convo.turns.push({ role: "user", text: "[2026-11-09 08:00] Mar 10 · 10:30 am (martes, 10 de noviembre)", at: "" });
+  const args = { service_id: "consulta", date: "2026-11-10", time: "10:30", notes: "" };
+  assert.match(String((await run(c, "book_appointment", { ...args, customer_name: "Mar 10" })).json["reason"]), /not a person's name/);
+  assert.match(String((await run(c, "book_appointment", { ...args, customer_name: "Cliente" })).json["reason"]), /has not told you this name/);
+  convo.turns.push({ role: "user", text: "[2026-11-09 08:01] me llamo laura mejia", at: "" });
+  assert.equal((await run(c, "book_appointment", { ...args, customer_name: "Laura Mejía" })).json["ok"], true);
+});

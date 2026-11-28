@@ -47,7 +47,7 @@ test("tool loop: availability then booking, results fed back, appointment stored
   assert.ok(toolTurn && toolTurn.role === "tool");
   const out = JSON.parse(toolTurn.results[0]!.output) as { ok: boolean; days: { times: string[] }[] };
   assert.equal(out.ok, true);
-  assert.ok(out.days[0]!.times.includes("10:00"));
+  assert.deepEqual(out.days[0]!.times, ["08:00", "09:30", "11:00", "13:30", "15:00", "16:30"], "a few times spread over the day, not all 16");
 
   const r2 = await agent.handle("18095551234", "whatsapp", "a las 10 por favor, soy Ana Pérez");
   assert.match(r2, /Confirmo/);
